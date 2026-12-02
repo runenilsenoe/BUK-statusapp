@@ -20,6 +20,8 @@ builder.AddBukAuthentication();
 builder.Services.Configure<ClubAccessOptions>(builder.Configuration.GetSection("ClubAccess"));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<BukStatus.Core.Administration.AdministratorStore>();
+builder.Services.AddSingleton<BukStatus.Core.Administration.LoginHistory>();
+builder.Services.AddScoped<OverviewReader>();
 builder.Services.AddScoped<AdministratorAccess>();
 builder.Services.AddScoped<BukStatus.Core.Samvirk.SamvirkService>();
 builder.Services.AddScoped<BukStatus.Web.Diagnostics.BccDiagnostics>();
@@ -91,6 +93,13 @@ app.Use(async (context, next) =>
 app.MapStaticAssets();
 app.MapHealthChecks("/healthz").AllowAnonymous();
 app.MapAccountEndpoints();
+app.MapGet("/overview", (HttpContext context) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    return new Microsoft.AspNetCore.Http.HttpResults.RazorComponentResult<BukStatus.Web.Components.Pages.SimplifiedOverview>(
+        new { PersonId = context.User.PersonId()!.Value, ClubId = int.TryParse(context.Request.Query["club"], out var club) ? (int?)club : null });
+})
+    .RequireAuthorization(AuthSetup.ViewerPolicy);
 app.MapGroupApi();
 app.MapTeamApi();
 app.MapPotApi();

@@ -13,6 +13,29 @@
 }
 @if (administrators is not null)
 {
+    <h2>Innlogginger (@loginTotal)</h2>
+    <form class="toolbar" @onsubmit="SearchLogins" @onsubmit:preventDefault>
+        <input aria-label="Søk i innlogginger" placeholder="Navn eller person-ID" @bind="loginSearch" />
+        <button type="submit" disabled="@busy">Søk</button>
+    </form>
+    <div class="table-wrap"><table>
+        <thead><tr><th>Tidspunkt</th><th>Navn</th><th>Person-ID</th><th>Tilgang</th></tr></thead>
+        <tbody>
+        @foreach (var login in logins)
+        {
+            <tr><td>@login.LoggedInAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</td><td>@login.DisplayName</td><td>@login.PersonId</td>
+                <td>@if (login.PersonId == AdministratorStore.SuperAdminPersonId || administrators.Any(a => a.PersonId == login.PersonId))
+                { <span>Administrator</span> }
+                else { <button type="button" disabled="@busy" @onclick="() => Run(() => Access.PromoteLoginAsync(login.Id))">Legg til administrator</button> }</td></tr>
+        }
+        </tbody>
+    </table></div>
+    @if (logins.Count == 0) { <p class="muted">Ingen registrerte innlogginger. Historikken registreres fra denne oppdateringen.</p> }
+    <div class="toolbar">
+        <button disabled="@(busy || loginPage == 0)" @onclick="() => ChangeLoginPage(-1)">Forrige</button>
+        <span>Side @(loginPage + 1)</span>
+        <button disabled="@(busy || (loginPage + 1) * 50 >= loginTotal)" @onclick="() => ChangeLoginPage(1)">Neste</button>
+    </div>
     @if (pending.Count > 0)
     {
         <section class="alert" aria-label="Tilgangsforespørsler"><h2>Tilgangsforespørsler (@pending.Count)</h2>
@@ -56,6 +79,12 @@
     }
 }
 @code {
+    private List<LoginEvent> logins = [];
+    private int loginPage, loginTotal;
+    private string loginSearch = "";
+    private async Task LoadLogins() { (logins, loginTotal) = await Access.GetLoginsAsync(loginSearch, loginPage); }
+    private Task SearchLogins() { loginPage = 0; return Run(() => Task.CompletedTask); }
+    private Task ChangeLoginPage(int change) { loginPage = Math.Max(0, loginPage + change); return Run(() => Task.CompletedTask); }
     private List<Administrator>? administrators;
     private List<AccessRequest> pending = [];
     private string recipient = "";
@@ -65,7 +94,7 @@
     private bool busy;
     protected override async Task OnInitializedAsync()
     {
-        try { administrators = await Access.GetAllAsync(); pending = await Access.GetPendingAsync(); recipient = await Access.GetRecipientAsync(); }
+        try { administrators = await Access.GetAllAsync(); pending = await Access.GetPendingAsync(); recipient = await Access.GetRecipientAsync(); await LoadLogins(); }
         catch (UnauthorizedAccessException) { error = "Kun superadministratoren har tilgang til denne siden."; }
     }
     private Task Add() => Run(async () =>
@@ -80,7 +109,7 @@
     {
         busy = true;
         error = null; saved = null;
-        try { await action(); administrators = await Access.GetAllAsync(); pending = await Access.GetPendingAsync(); recipient = await Access.GetRecipientAsync(); saved = "Oppdatert."; }
+        try { await action(); administrators = await Access.GetAllAsync(); pending = await Access.GetPendingAsync(); recipient = await Access.GetRecipientAsync(); await LoadLogins(); saved = "Oppdatert."; }
         catch (UnauthorizedAccessException) { administrators = null; error = "Kun superadministratoren kan endre administratorer."; }
         catch (GroupException ex) { error = ex.Message; }
         finally { busy = false; }

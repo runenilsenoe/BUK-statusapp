@@ -15,6 +15,7 @@ public sealed class AdministratorAccessTests : IDisposable
 {
     private readonly SqliteConnection connection = new("Data Source=:memory:");
     private readonly AdministratorStore store;
+    private readonly LoginHistory history;
     private readonly AccessRequestService requests;
     public AdministratorAccessTests()
     {
@@ -23,13 +24,14 @@ public sealed class AdministratorAccessTests : IDisposable
         using var db = new BukStatusDbContext(options);
         db.Database.Migrate();
         store = new(new Factory(options));
+        history = new(new Factory(options));
         requests = new(new Factory(options));
     }
     public void Dispose() => connection.Dispose();
     private AdministratorAccess Access(int person, string authType = "oidc") => new(
         new HttpContextAccessor(), new UserState(new ClaimsPrincipal(new ClaimsIdentity([
             new Claim(BukClaims.PersonId, person.ToString()), new Claim(ClaimTypes.Role, "SuperAdmin")], authType))),
-        store, requests, Options.Create(new ClubAccessOptions { Enabled = true, ApiPersonId = 21410 }), Options.Create(new BukAuthOptions()));
+        store, requests, Options.Create(new ClubAccessOptions { Enabled = true, ApiPersonId = 21410 }), Options.Create(new BukAuthOptions()), history);
     [Fact]
     public async Task Role_claim_cannot_grant_admin_and_revocation_applies_immediately()
     {
@@ -178,6 +180,22 @@ public sealed class AdministratorAccessTests : IDisposable
             return token == "TOP_SECRET_AKSJON" ? Reply(Status, Body) : Reply(401, "TOP_SECRET");
         }
         static HttpResponseMessage Reply(int code, string body) => new((System.Net.HttpStatusCode)code) { Content = new StringContent(body) };
+    }
+
+    [Fact]
+    public async Task Promotion_uses_recorded_login_identity_and_requires_superadmin()
+    {
+        await history.RecordAsync(54321, "Recorded Name");
+        var (events, _) = await history.GetAsync(21410, "54321", 0);
+        var login = Assert.Single(events);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Access(12345).PromoteLoginAsync(login.Id));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Access(21410, ApiKeyAuthenticationHandler.SchemeName).GetLoginsAsync(null, 0));
+        Assert.False(await store.IsAdministratorAsync(54321));
+        await Access(21410).PromoteLoginAsync(login.Id);
+        Assert.True(await store.IsAdministratorAsync(54321));
+        Assert.Equal("Recorded Name", Assert.Single(await store.GetAllAsync(21410)).DisplayName);
+        await Access(21410).RemoveAsync(54321);
+        Assert.False(await store.IsAdministratorAsync(54321));
     }
 
     private sealed class ProbeNetwork : HttpMessageHandler, IHttpClientFactory

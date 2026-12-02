@@ -13,6 +13,9 @@ public class BukStatusDbContext(DbContextOptions<BukStatusDbContext> options) : 
     public DbSet<BukStatus.Core.Administration.AccessRequest> AccessRequests => Set<BukStatus.Core.Administration.AccessRequest>();
     public DbSet<BukStatus.Core.Administration.AccessNotificationSettings> AccessNotificationSettings => Set<BukStatus.Core.Administration.AccessNotificationSettings>();
     public DbSet<BukStatus.Core.Clubs.MyshareUserSession> MyshareUserSessions => Set<BukStatus.Core.Clubs.MyshareUserSession>();
+    public DbSet<BukStatus.Core.Administration.LoginEvent> LoginEvents => Set<BukStatus.Core.Administration.LoginEvent>();
+    public DbSet<OverviewPublication> OverviewPublications => Set<OverviewPublication>();
+    public DbSet<OverviewViewer> OverviewViewers => Set<OverviewViewer>();
     public DbSet<Group> Groups => Set<Group>();
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
     public DbSet<Team> Teams => Set<Team>();
@@ -22,6 +25,12 @@ public class BukStatusDbContext(DbContextOptions<BukStatusDbContext> options) : 
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<BukStatus.Core.Administration.LoginEvent>().Property(l => l.DisplayName).HasMaxLength(200);
+        modelBuilder.Entity<BukStatus.Core.Administration.LoginEvent>().HasIndex(l => l.PersonId);
+        modelBuilder.Entity<OverviewPublication>().HasKey(p => p.ClubId);
+        modelBuilder.Entity<OverviewPublication>().Property(p => p.ClubId).ValueGeneratedNever();
+        modelBuilder.Entity<OverviewPublication>().HasMany(p => p.Viewers).WithOne().HasForeignKey(v => v.ClubId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<OverviewViewer>().HasKey(v => new { v.ClubId, v.PersonId });
         modelBuilder.Entity<BukStatus.Core.Administration.Administrator>().HasKey(a => a.PersonId);
         modelBuilder.Entity<BukStatus.Core.Administration.Administrator>().Property(a => a.PersonId).ValueGeneratedNever();
         modelBuilder.Entity<BukStatus.Core.Administration.Administrator>().Property(a => a.DisplayName).HasMaxLength(200);

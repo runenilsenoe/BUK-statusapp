@@ -1,0 +1,77 @@
+@using BukStatus.Web.Auth
+@inject OverviewReader Overviews
+
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="refresh" content="5" />
+    <title>Oversikt · BUK Status</title>
+    <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+<header class="topbar">
+    <a class="brand" href="/">BUK Status</a>
+    <div class="user">
+        <a href="/access-denied">Be om administratortilgang</a>
+        <form method="post" action="/account/logout"><AntiforgeryToken /><button class="link" type="submit">Logg ut</button></form>
+    </div>
+</header>
+<main class="page">
+    <h1>Oversikt</h1>
+    @if (available.Count > 1)
+    {
+        <nav class="toolbar" aria-label="Klubber">
+            @foreach (var club in available) { <a class="button" href="@($"/overview?club={club.ClubId}")">@club.ClubName</a> }
+        </nav>
+    }
+    @if (selected is { } overview)
+    {
+        var summary = overview.Summary;
+        <h2>@overview.ClubName</h2>
+        <section class="pot-scores" aria-label="Fremdrift">
+            <div class="pot-score"><div><span class="label">BUK</span><span class="value">@Format.Pct(summary.BukPercent)</span></div></div>
+            <div class="pot-score"><div><span class="label">Samvirk</span><span class="value">@(summary.SamvirkPercent is { } samvirk ? Format.Pct(samvirk) : "–")</span></div></div>
+            <div class="pot-score pot-combined"><div><span class="label">Samlet</span><span class="value">@(summary.CombinedPercent is { } combined ? Format.Pct(combined) : "–")</span></div></div>
+        </section>
+        @if (summary.Milestones.Length > 0)
+        {
+            <section class="pot-milestones" aria-label="Milepæler">
+                <div class="pot-milestone-track">
+                    <div class="pot-milestone-fill" style="width: @Position(summary.CombinedPercent ?? 0, summary)%"></div>
+                    @foreach (var milestone in summary.Milestones)
+                    { <div class="pot-milestone @(summary.CombinedPercent >= milestone ? "hit" : "")" style="left: @Position(milestone, summary)%"><span>@Format.Pct(milestone)</span></div> }
+                </div>
+            </section>
+        }
+        <dl class="pot-facts">
+            <div><dt>Samlet inn totalt</dt><dd>@Money(summary.Total)</dd></div>
+            <div><dt>Inntekter</dt><dd>@Money(summary.Revenue)</dd></div>
+            <div><dt>Driftsdugnad / pappbuene</dt><dd>@Money(summary.Operations)</dd></div>
+            <div><dt>Ekstrabidrag</dt><dd>@Format.Kr(summary.Extra)</dd></div>
+        </dl>
+        <p class="muted">Oppdatert @overview.UpdatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</p>
+    }
+    else
+    {
+        <p>Ingen klubboversikt er tilgjengelig for deg ennå.</p>
+    }
+</main>
+</body>
+</html>
+
+@code {
+    [Parameter] public int PersonId { get; set; }
+    [Parameter] public int? ClubId { get; set; }
+    private List<PublishedOverview> available = [];
+    private PublishedOverview? selected;
+    protected override async Task OnInitializedAsync()
+    {
+        available = await Overviews.ReadAsync(PersonId);
+        selected = ClubId.HasValue ? available.FirstOrDefault(c => c.ClubId == ClubId) : available.FirstOrDefault();
+    }
+    private static string Money(decimal? value) => value.HasValue ? Format.Kr(value.Value) : "–";
+    private static string Position(decimal value, BukStatus.Core.Pot.OverviewSummary summary) =>
+        (Math.Clamp(value / Math.Max(100, Math.Max(summary.CombinedPercent ?? 0, summary.Milestones.DefaultIfEmpty().Max())) * 100, 0, 100)).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+}

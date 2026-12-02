@@ -16,6 +16,7 @@ namespace BukStatus.Web.Auth;
 public static class AuthSetup
 {
     public const string Policy = "AllowedUser";
+    public const string ViewerPolicy = "OverviewViewer";
     private const string Selector = "BukStatus";
 
     public static WebApplicationBuilder AddBukAuthentication(this WebApplicationBuilder builder)
@@ -87,6 +88,9 @@ public static class AuthSetup
                 };
                 oidc.Events.OnTicketReceived = async context =>
                 {
+                    if (context.Principal?.PersonId() is > 0)
+                        await context.HttpContext.RequestServices.GetRequiredService<BukStatus.Core.Administration.LoginHistory>()
+                            .RecordAsync(context.Principal.PersonId()!.Value, context.Principal.Identity?.Name, context.HttpContext.RequestAborted);
                     try
                     {
                         if (context.Properties!.Items.TryGetValue("buk:myshare", out var connect) && connect == "true")
@@ -110,6 +114,8 @@ public static class AuthSetup
 
         builder.Services.AddSingleton<IAuthorizationHandler, AllowedPersonHandler>();
         builder.Services.AddAuthorizationBuilder()
+            .AddPolicy(ViewerPolicy, policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
+                context.User.PersonId() is > 0 && context.User.Identity?.AuthenticationType != ApiKeyAuthenticationHandler.SchemeName))
             .AddPolicy(Policy, policy => policy
                 .RequireAuthenticatedUser()
                 .AddRequirements(new AllowedPersonRequirement()));
@@ -169,6 +175,8 @@ public static class AuthSetup
     {
         if (context.Request.Path.StartsWithSegments("/api"))
             context.Response.StatusCode = statusCode;
+        else if (statusCode == StatusCodes.Status403Forbidden && context.Request.Path.Value is "/" or "/oversikt" or "/pot")
+            context.Response.Redirect("/overview");
         else
             context.Response.Redirect(context.RedirectUri);
         return Task.CompletedTask;

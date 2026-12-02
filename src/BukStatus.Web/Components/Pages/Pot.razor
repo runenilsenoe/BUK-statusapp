@@ -4,6 +4,7 @@
 @implements IAsyncDisposable
 @using BukStatus.Core.Pot
 @inject PotService PotService
+@inject BukStatus.Web.Auth.OverviewReader Overviews
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject ILogger<Pot> Logger
@@ -126,6 +127,8 @@
             lastLoaded = DateTime.Now;
             error = null;
             await PlaySoundIfNewAjour(screen);
+            try { await Overviews.PublishAsync(screen); }
+            catch (Exception ex) { Logger.LogWarning(ex, "Could not publish aggregate overview"); }
         }
         catch (Exception ex)
         {

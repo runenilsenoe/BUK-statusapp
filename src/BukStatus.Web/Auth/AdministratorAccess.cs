@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 namespace BukStatus.Web.Auth;
 
 public sealed class AdministratorAccess(IHttpContextAccessor http, AuthenticationStateProvider authentication,
-    AdministratorStore store, AccessRequestService requests, IOptions<ClubAccessOptions> clubs, IOptions<BukAuthOptions> auth) : IWriteAccess
+    AdministratorStore store, AccessRequestService requests, IOptions<ClubAccessOptions> clubs, IOptions<BukAuthOptions> auth, LoginHistory history) : IWriteAccess
 {
     private async Task<ClaimsPrincipal> UserAsync()
     {
@@ -36,6 +36,14 @@ public sealed class AdministratorAccess(IHttpContextAccessor http, Authenticatio
         return AdministratorStore.SuperAdminPersonId;
     }
     public async Task RequireSuperAdminAsync() => _ = await SuperAdminAsync();
+    public async Task<(List<LoginEvent> Events, int Total)> GetLoginsAsync(string? search, int page) =>
+        await history.GetAsync(await SuperAdminAsync(), search, page);
+    public async Task PromoteLoginAsync(long eventId)
+    {
+        var actor = await SuperAdminAsync();
+        var login = await history.FindAsync(actor, eventId);
+        await store.AddAsync(actor, login.PersonId, login.DisplayName);
+    }
     public async Task<List<AccessRequest>> GetPendingAsync() => await requests.GetPendingAsync(await SuperAdminAsync());
     public async Task<string> GetRecipientAsync() => await requests.GetRecipientAsync(await SuperAdminAsync());
     public async Task SaveRecipientAsync(string recipient) => await requests.SaveRecipientAsync(await SuperAdminAsync(), recipient);

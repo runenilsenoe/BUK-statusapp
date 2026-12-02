@@ -82,6 +82,30 @@ namespace BukStatus.Core.Groups.Migrations
                     b.ToTable("Administrators");
                 });
 
+            modelBuilder.Entity("BukStatus.Core.Administration.LoginEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("LoggedInAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PersonId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PersonId");
+
+                    b.ToTable("LoginEvents");
+                });
+
             modelBuilder.Entity("BukStatus.Core.Clubs.MyshareUserSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -178,6 +202,40 @@ namespace BukStatus.Core.Groups.Migrations
                     b.HasKey("ClubId", "PersonId");
 
                     b.ToTable("PersonFollowUps");
+                });
+
+            modelBuilder.Entity("BukStatus.Core.Pot.OverviewPublication", b =>
+                {
+                    b.Property<int>("ClubId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ClubName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SummaryJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("ClubId");
+
+                    b.ToTable("OverviewPublications");
+                });
+
+            modelBuilder.Entity("BukStatus.Core.Pot.OverviewViewer", b =>
+                {
+                    b.Property<int>("ClubId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("PersonId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ClubId", "PersonId");
+
+                    b.ToTable("OverviewViewers");
                 });
 
             modelBuilder.Entity("BukStatus.Core.Pot.PotSettings", b =>
@@ -373,6 +431,15 @@ namespace BukStatus.Core.Groups.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("BukStatus.Core.Pot.OverviewViewer", b =>
+                {
+                    b.HasOne("BukStatus.Core.Pot.OverviewPublication", null)
+                        .WithMany("Viewers")
+                        .HasForeignKey("ClubId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("BukStatus.Core.Teams.TeamMember", b =>
                 {
                     b.HasOne("BukStatus.Core.Teams.Team", null)
@@ -385,6 +452,11 @@ namespace BukStatus.Core.Groups.Migrations
             modelBuilder.Entity("BukStatus.Core.Groups.Group", b =>
                 {
                     b.Navigation("Members");
+                });
+
+            modelBuilder.Entity("BukStatus.Core.Pot.OverviewPublication", b =>
+                {
+                    b.Navigation("Viewers");
                 });
 
             modelBuilder.Entity("BukStatus.Core.Teams.Team", b =>

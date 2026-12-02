@@ -291,3 +291,27 @@ Testen viser HTTP-status og kjente feltnavn, aldri tokens, rå feil eller person
 komplett klubb-/medlemsliste. Testen endrer ikke importerte Samvirk-data.
 Avvist Aksjon-token må avklares med BCC: tilgang til audience og om API-et krever
 brukerinnlogging fremfor client_credentials.
+
+
+## Innlogginger og forenklet oversikt
+
+`/administrators` viser vellykkede BCC-innlogginger fra og med denne utrullingen,
+med navn, person-ID og tidspunkt. Historikken kan søkes og blaes i, 50 per side.
+Bare fast superadministrator kan lese historikken og bruke «Legg til administrator».
+Person-ID/navn ved godkjenning leses fra den lagrede innloggingen på serveren.
+Tidligere innlogginger og mislykkede BCC-autentiseringer kan ikke rekonstrueres.
+
+Innloggede BCC-brukere med person-ID uten administratortilgang sendes fra `/`,
+`/oversikt` og `/pot` til `/overview`. Denne siden viser kun klubbens samlede BUK-,
+Samvirk- og aksjonsfremdrift, milepæler og innsamlingstall. Den gir ingen tilgang til
+navn, personstolper, transaksjoner, notater, innstillinger eller admin-API-er.
+API-nøkler og innlogging uten person-ID godtas ikke på denne lesesiden.
+
+Den forenklede siden leser en vedvarende, anonymisert klubboppsummering som
+oppdateres når en administrator henter vanlig Oversikt med «Alle» valgt.
+Åpne derfor Oversikt etter første utrulling for å fylle oversikten. Et valgt lag eller
+simulering overskriver aldri klubboppsummeringen. Vanlige brukere låner ingen
+administrators MyShare-token. Siden henter siste lagrede oppsummering hvert femte
+sekund og viser datatidspunktet; den henter ikke nye eksterne data alene.
+Tilgang gis bare til person-ID-er i den tilhørende MyShare-klubbens fulle medlemsliste,
+og medlemslisten erstattes ved hver slik oppdatering. En klubb-ID i URL gir ikke ny tilgang.

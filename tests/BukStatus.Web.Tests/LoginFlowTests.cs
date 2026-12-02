@@ -250,7 +250,8 @@ public sealed class LoginFlowTests : IDisposable
         var response = await Send(HttpMethod.Get, path, LoginCookie("55555"));
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.StartsWith("http://localhost/access-denied", response.Headers.Location!.ToString());
+        if (path is "/" or "/pot") Assert.Equal("/overview", response.Headers.Location!.ToString());
+        else Assert.StartsWith("http://localhost/access-denied", response.Headers.Location!.ToString());
     }
 
     [Fact]
@@ -303,7 +304,7 @@ public sealed class LoginFlowTests : IDisposable
             request.Headers.Add("Cookie", LoginCookie("55555"));
             var response = await client.SendAsync(request);
             Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-            Assert.Contains("/access-denied", response.Headers.Location!.ToString());
+            Assert.Contains(path == "/" ? "/overview" : "/access-denied", response.Headers.Location!.ToString());
         }
     }
 
@@ -461,6 +462,59 @@ public sealed class LoginFlowTests : IDisposable
         Assert.Contains("Test Samvirk", super);
         var ordinary = WebUtility.HtmlDecode(await (await Send(HttpMethod.Get, "/diagnostics/bcc", LoginCookie(AllowedPersonId))).Content.ReadAsStringAsync());
         Assert.DoesNotContain("Test Samvirk", ordinary);
+    }
+
+    [Fact]
+    public async Task Ordinary_users_see_only_aggregates_for_their_own_published_clubs()
+    {
+        var factory = _app.Services.GetRequiredService<IDbContextFactory<BukStatusDbContext>>();
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var summary = new BukStatus.Core.Pot.OverviewSummary(70, 80, 75, 123456, 100000, 23456, 500, [50, 120]);
+            db.OverviewPublications.Add(new() { ClubId = 4050, ClubName = "Synthetic Club", UpdatedAtUtc = DateTime.UtcNow,
+                SummaryJson = System.Text.Json.JsonSerializer.Serialize(summary), Viewers = [new() { ClubId = 4050, PersonId = 55555 }] });
+            db.OverviewPublications.Add(new() { ClubId = 6817, ClubName = "Hidden Other Club", UpdatedAtUtc = DateTime.UtcNow,
+                SummaryJson = System.Text.Json.JsonSerializer.Serialize(summary), Viewers = [new() { ClubId = 6817, PersonId = 66666 }] });
+            await db.SaveChangesAsync();
+        }
+        var response = await Send(HttpMethod.Get, "/overview", LoginCookie("55555"));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        Assert.Contains("Synthetic Club", html);
+        Assert.Contains("Samlet inn totalt", html);
+        Assert.Contains("120 %", html);
+        Assert.DoesNotContain("Hidden Other Club", html);
+        Assert.DoesNotContain("BUK ajourgrense", html);
+        Assert.DoesNotContain("pot-bar", html);
+        Assert.DoesNotContain("55555", html);
+        Assert.DoesNotContain("Synthetic Club", await (await Send(HttpMethod.Get, "/overview?club=4050", LoginCookie("66666"))).Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Redirect, (await Send(HttpMethod.Get, "/overview")).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await Send(HttpMethod.Get, "/overview", LoginCookie(null))).StatusCode);
+        using var machineRequest = new HttpRequestMessage(HttpMethod.Get, "/overview");
+        machineRequest.Headers.Add("X-Api-Key", "samvirk-test-key");
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.SendAsync(machineRequest)).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await Send(HttpMethod.Get, "/people", LoginCookie("55555"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Get, "/api/pot", LoginCookie("55555"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Oidc_ticket_records_verified_identity_even_without_admin_access()
+    {
+        using var scope = _app.Services.CreateScope();
+        var options = scope.ServiceProvider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(OpenIdConnectDefaults.AuthenticationScheme);
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(BukClaims.PersonId, "55555"), new Claim("name", "Synthetic Login")], "oidc", "name", null));
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        var ticket = new AuthenticationTicket(principal, new AuthenticationProperties(), "Cookies");
+        var context = new TicketReceivedContext(http, new AuthenticationScheme("oidc", null, typeof(OpenIdConnectHandler)), options, ticket);
+        await options.Events.OnTicketReceived(context);
+        var history = scope.ServiceProvider.GetRequiredService<BukStatus.Core.Administration.LoginHistory>();
+        var (events, total) = await history.GetAsync(21410, null, 0);
+        Assert.Equal(1, total);
+        Assert.Equal(55555, Assert.Single(events).PersonId);
+        var panel = WebUtility.HtmlDecode(await (await Send(HttpMethod.Get, "/administrators", LoginCookie("21410"))).Content.ReadAsStringAsync());
+        Assert.Contains("Synthetic Login", panel);
+        Assert.Contains("Innlogginger (1)", panel);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => history.GetAsync(55555, null, 0));
     }
 
     [Fact]
